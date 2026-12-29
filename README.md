@@ -1,0 +1,78 @@
+# HypoES
+
+**Hypothetical indexes for Elasticsearch** — estimate the storage, indexing, and latency impact of mapping changes before paying the cost of rebuilding an index.
+
+> **Status:** Design complete (HLD, LLD, feature specs, and tickets finalized). Implementation has not started yet.
+
+## Problem
+
+Evaluating mapping changes in Elasticsearch is expensive and risky:
+
+- **No in-place toggles:** Changing `doc_values`, `norms`, or `index_options` requires creating a new index and reindexing the entire corpus.
+- **No production experimentation:** Stability SLAs and data privacy prevent running speculative benchmarks on live clusters.
+- **No optimizer to intercept:** Unlike PostgreSQL (HypoPG) or MySQL ([VIDEX](https://www.vldb.org/pvldb/vol18/p5231-zhang.pdf)), Elasticsearch has no general-purpose cost-based query planner. Execution runs directly against Lucene's physical index structures.
+
+## How It Works
+
+Instead of intercepting a query optimizer, HypoES separates virtual configuration state from estimation:
+
+1. **Virtual Index Registry** — stores proposed mapping diffs (`doc_values`, `norms`, `index_options`) without modifying Elasticsearch.
+2. **Read-Only Stats Collector** — enforces `GET`-only requests to produce an immutable `snapshot.json`.
+3. **Hybrid Estimator** — combines analytical Lucene bounds, lab sampling, and ML query-efficiency prediction with explicit uncertainty ranges.
+4. **Read-Only MCP Server (`stdio`)** — exposes 4 read-only tools via `FastMCP` so LLM agents can run what-if checks with zero cluster write access.
+
+See the editable diagrams in [docs/hypoes-architecture.excalidraw](docs/hypoes-architecture.excalidraw) and [docs/hypoes-ml-pipeline.excalidraw](docs/hypoes-ml-pipeline.excalidraw).
+
+## v1 Design Summary
+
+- **Stack:** Python 3.11 (CLI + `FastMCP` `stdio` server + inline `joblib` models; no separate FastAPI server in v1).
+- **Config knobs:** `doc_values` (`true` / `false`) on structured fields; `norms` (`true` / `false`) and `index_options` (`docs` | `freqs` | `positions`) on analyzed `text` fields.
+- **Search type:** Lexical BM25 full-text search (vector/kNN and `index.sort` are deferred).
+- **Datasets (real BEIR + derived metadata only, no synthetic fields):**
+  - `SciFact` (5,183 docs) — smoke test
+  - `FiQA` (57,638 docs, pooled `train+dev+test` queries) — primary ML benchmark
+  - `NFCorpus` (3,633 docs) — out-of-domain sanity check
+  - Derived fields: `title_len`, `text_len`, `doc_len_bucket`, `has_numbers`
+- **Benchmarking (isolated Elasticsearch 9.x via Docker/Podman):** Full 12-index Cartesian grid (`doc_values` × `norms` × `index_options`) across `bm25_only`, `bm25_plus_sort`, and `bm25_plus_agg`. Warm latency labels measured with `time.perf_counter_ns()`; `profile: true` runs in a separate pass.
+- **ML evaluation:** Query-disjoint `70/15/15` split; dual primary targets `log1p(p50_ms)` and `log1p(p95_ms)`; feature ablation (`df`-only → [Tonellotto et al. 2011](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) → + score flatness & config flags); Baseline → Ridge → LightGBM vs. XGBoost → Quantile GBRT (`p10`/`p50`/`p90`).
+
+## Roadmap
+
+1. **Phase 1 — v1 Core:** Lab ES 9.x + BEIR loader → `GET`-only snapshot collector → Registry, Estimator & Rules → `FastMCP` server → 12-index benchmark → ML bake-off.
+2. **Phase 2 — v2 Inference Engine:** Dedicated FastAPI serving runtime (OOD gating, LRU cache, batch prediction, atomic swap/rollback).
+3. **Phase 3 — Frontend / Demo UI:** Thin read-only visualization layer (last phase).
+
+## Repository Structure
+
+```text
+HypoES/
+├── docs/
+│   ├── hld.md                           # High-Level Design
+│   ├── lld.md                           # Low-Level Design
+│   ├── tickets.md                       # Real-data-first build order & ticket index
+│   ├── hypoes-architecture.excalidraw   # System architecture diagram
+│   └── hypoes-ml-pipeline.excalidraw    # ML pipeline diagram
+├── specs/                               # Per-feature specifications (01-06)
+└── .scratch/hypoes-v1/issues/           # Vertical tracer-bullet tickets (01-06)
+```
+
+## Documentation
+
+| Document | Purpose |
+| :--- | :--- |
+| [docs/hld.md](docs/hld.md) | High-Level Design and architectural positioning |
+| [docs/lld.md](docs/lld.md) | Module contracts, schemas, formulas, and safety guards |
+| [docs/tickets.md](docs/tickets.md) | Ordered build plan (real-data-first, zero fixtures) |
+| [specs/](specs/) | Focused specs for each v1 feature |
+| [.scratch/hypoes-v1/issues/](.scratch/hypoes-v1/issues/) | Actionable tickets with acceptance criteria and dependencies |
+
+## Limitations
+
+- **WAND vs. Block-Max MaxScore:** Predictor correlations in [Tonellotto, Macdonald & Ounis (2011)](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) were validated on WAND dynamic pruning. Modern Elasticsearch/Lucene uses block-max MaxScore, so feature strength is empirically re-validated rather than assumed to transfer.
+- **Uncertainty:** Estimates return ranges/intervals alongside explicit limitations. Segment merge amplification, GC cliffs, and cold OS page-cache effects may require a physical build to measure reliably.
+- **Decision layer:** v1 uses deterministic rules (`rule_based_v1`), not reinforcement learning.
+
+## References
+
+- Zhang et al., *VIDEX: Disaggregated Virtual Index Execution for Cloud-Native Databases*, PVLDB Vol. 18 — [PDF](https://www.vldb.org/pvldb/vol18/p5231-zhang.pdf)
+- Tonellotto, Macdonald & Ounis (2011), *Query Efficiency Prediction for Dynamic Pruning* — [PDF](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf)
