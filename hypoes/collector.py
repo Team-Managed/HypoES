@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -188,6 +189,41 @@ def _extract_segment_count(segments_json: dict[str, Any], index_name: str, fallb
     return count if count > 0 else fallback
 
 
+_TEXT_TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
+
+
+def _sample_text_field_stats(
+    hits: list[dict[str, Any]],
+    text_fields: list[str],
+    doc_count: int,
+) -> dict[str, tuple[int, float, int]]:
+    """Estimate (non_null_count, avg_doc_len, total_tokens) from sampled _source hits."""
+    sample_size = len(hits)
+    if sample_size == 0 or doc_count <= 0 or not text_fields:
+        return {}
+    out: dict[str, tuple[int, float, int]] = {}
+    for field_name in text_fields:
+        non_empty = 0
+        token_sum = 0
+        for hit in hits:
+            src = hit.get("_source", {})
+            if not isinstance(src, dict):
+                continue
+            raw_val = src.get(field_name)
+            if raw_val is None:
+                continue
+            text_val = raw_val if isinstance(raw_val, str) else " ".join(str(x) for x in raw_val)
+            tokens = _TEXT_TOKEN_RE.findall(text_val)
+            if tokens:
+                non_empty += 1
+                token_sum += len(tokens)
+        est_non_null = int(round(doc_count * (non_empty / sample_size)))
+        avg_len = (token_sum / non_empty) if non_empty > 0 else 0.0
+        est_total_tokens = int(round(doc_count * (token_sum / sample_size)))
+        out[field_name] = (est_non_null, round(avg_len, 4), est_total_tokens)
+    return out
+
+
 def collect_snapshot(
     base_url: str,
     index_name: str,
@@ -230,14 +266,28 @@ def collect_snapshot(
         field_caps = _extract_field_caps(caps_resp.json())
 
         aggs_def = _build_bounded_aggs(flat_mapping, field_caps)
-        agg_results: dict[str, Any] = {}
+        text_fields = [
+            fname
+            for fname, spec in flat_mapping.items()
+            if str(spec.get("type", "")) == "text"
+        ]
+        sample_size = min(200, doc_count) if (text_fields and doc_count > 0) else 0
+        search_body: dict[str, Any] = {"size": sample_size, "track_total_hits": True}
         if aggs_def:
-            search_resp = client.get(
-                f"/{index_name}/_search",
-                json_body={"size": 0, "track_total_hits": True, "aggs": aggs_def},
-            )
+            search_body["aggs"] = aggs_def
+        if sample_size > 0:
+            search_body["_source"] = text_fields
+
+        agg_results: dict[str, Any] = {}
+        text_stats_map: dict[str, tuple[int, float, int]] = {}
+        if aggs_def or sample_size > 0:
+            search_resp = client.get(f"/{index_name}/_search", json_body=search_body)
             search_resp.raise_for_status()
-            agg_results = search_resp.json().get("aggregations", {})
+            search_json = search_resp.json()
+            agg_results = search_json.get("aggregations", {})
+            hits = search_json.get("hits", {}).get("hits", [])
+            if isinstance(hits, list) and hits:
+                text_stats_map = _sample_text_field_stats(hits, text_fields, doc_count)
 
         fields: dict[str, FieldStats] = {}
         for field_name, spec in flat_mapping.items():
@@ -271,6 +321,12 @@ def collect_snapshot(
                 if raw_max is not None:
                     max_numeric = float(raw_max)
 
+            avg_doc_len = 0.0
+            total_tokens = 0
+            if is_text and field_name in text_stats_map:
+                non_null_count, avg_doc_len, total_tokens = text_stats_map[field_name]
+                missing_count = max(doc_count - non_null_count, 0)
+
             fields[field_name] = FieldStats(
                 type=field_type,
                 doc_values=doc_values,
@@ -279,6 +335,8 @@ def collect_snapshot(
                 cardinality=cardinality,
                 min_numeric=min_numeric,
                 max_numeric=max_numeric,
+                avg_doc_len=avg_doc_len,
+                total_tokens=total_tokens,
                 norms=norms,
                 index_options=index_options,
             )

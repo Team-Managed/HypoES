@@ -104,7 +104,7 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
             )
         if path == "/hypoes_lab_nfcorpus/_search":
             body = json.loads(request.content.decode("utf-8"))
-            assert body["size"] == 0
+            assert body["size"] == 200
             aggs_out: dict[str, object] = {}
             for key, agg_def in body["aggs"].items():
                 if key.startswith("card__"):
@@ -115,7 +115,18 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
                     aggs_out[key] = {"doc_count": 0}
                 elif key.startswith("stats__"):
                     aggs_out[key] = {"min": 10.0, "max": 850.0}
-            return httpx.Response(200, json={"aggregations": aggs_out})
+            return httpx.Response(
+                200,
+                json={
+                    "aggregations": aggs_out,
+                    "hits": {
+                        "hits": [
+                            {"_source": {"title": "hello world sample"}},
+                            {"_source": {"title": "alpha beta gamma delta"}},
+                        ]
+                    },
+                },
+            )
         return httpx.Response(404, json={"error": "not found"})
 
     transport = httpx.MockTransport(handler)
