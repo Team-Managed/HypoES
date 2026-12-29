@@ -50,10 +50,13 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
 2. **Phase 2 — v2 Inference Engine:** Dedicated FastAPI serving runtime (OOD gating, LRU cache, batch prediction, atomic swap/rollback).
 3. **Phase 3 — Frontend / Demo UI:** Thin read-only visualization layer (last phase).
 
-## Repository Structure
+## Repository Structure (After v1 Implementation)
 
 ```text
 HypoES/
+├── README.md
+├── pyproject.toml                       # Python 3.11 deps & pytest config
+├── docker-compose.yml                   # Isolated single-node Elasticsearch 9.x lab
 ├── docs/
 │   ├── hld.md                           # High-Level Design
 │   ├── lld.md                           # Low-Level Design
@@ -61,7 +64,38 @@ HypoES/
 │   ├── hypoes-architecture.excalidraw   # System architecture diagram
 │   └── hypoes-ml-pipeline.excalidraw    # ML pipeline diagram
 ├── specs/                               # Per-feature specifications (01-06)
-└── .scratch/hypoes-v1/issues/           # Vertical tracer-bullet tickets (01-06)
+├── hypoes/                              # Core package (v1)
+│   ├── __init__.py
+│   ├── __main__.py
+│   ├── registry.py                      # Virtual Index Registry (diffs + SHA-256 IDs)
+│   ├── snapshot.py                      # Immutable Snapshot schema & atomic save/load
+│   ├── collector.py                     # Strict GET-only ES metadata & stats collector
+│   ├── estimator.py                     # Analytical doc_values/norms/index_options bounds
+│   ├── rules.py                         # Deterministic rule_based_v1 recommendation layer
+│   ├── mcp_server.py                    # 4-tool read-only FastMCP server (stdio)
+│   └── cli.py                           # CLI: snapshot, evaluate, serve-mcp
+├── experiments/                         # Lab benchmarking & ML bake-off
+│   ├── beir_loader/                     # Streaming BEIR loader + 4 derived fields
+│   │   ├── loader.py                    # SciFact, FiQA (pooled), NFCorpus
+│   │   └── indexer.py                   # Guardrailed bulk indexer (hypoes_lab_*)
+│   ├── benchmark/                       # Isolated ES 9.x runner
+│   │   ├── grid.py                      # 12-index Cartesian config matrix
+│   │   └── runner.py                    # Warm ns timing labels + separate profile pass
+│   └── qep/                             # Query efficiency prediction (BM25 / MaxScore)
+│       ├── features.py                  # Sets A (df), B (Tonellotto), C (+ flatness)
+│       ├── train.py                     # Query-disjoint split + Ridge/LGBM/XGB/Quantile
+│       └── report.py                    # model_report.json & ablation_table.md
+├── snapshots/                           # Captured immutable ES snapshots (gitignored)
+├── artifacts/                           # Labels, profiles, metrics, joblib models (gitignored)
+├── tests/                               # Unit tests for core & ML invariants
+│   ├── test_registry.py
+│   ├── test_collector.py
+│   ├── test_estimator.py
+│   ├── test_rules.py
+│   ├── test_mcp_server.py
+│   ├── test_beir_guardrail.py
+│   └── test_qep.py
+└── .scratch/hypoes-v1/issues/           # Local tracer-bullet tickets (gitignored)
 ```
 
 ## Documentation
