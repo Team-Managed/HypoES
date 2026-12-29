@@ -146,6 +146,7 @@ HypoES/
 - **WAND vs. Block-Max MaxScore:** Predictor correlations in [Tonellotto, Macdonald & Ounis (2011)](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) were validated on WAND dynamic pruning. Modern Elasticsearch/Lucene uses block-max MaxScore, so feature strength is empirically re-validated rather than assumed to transfer.
 - **Uncertainty:** Estimates return ranges/intervals alongside explicit limitations. Segment merge amplification, GC cliffs, and cold OS page-cache effects may require a physical build to measure reliably.
 - **Decision layer:** v1 uses deterministic rules (`rule_based_v1`), not reinforcement learning.
+- **Unseen index configs not yet tested:** The `NFCorpus` split is strictly query-disjoint (zero `query_id` leakage), but the same `(config, mode)` pairs appear in both train and test for different queries. Leave-one-index-out evaluation (predicting a completely unseen index configuration) is planned alongside the `FiQA` run.
 
 ## References
 
