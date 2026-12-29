@@ -43,6 +43,40 @@ def compute_honest_findings(
         set_c_model, set_c_metrics = _best_model_for_feature_set(
             target_results, "tonellotto_plus_flatness"
         )
+        set_cfg_model, set_cfg_metrics = _best_model_for_feature_set(
+            target_results, "tonellotto_plus_config"
+        )
+
+        if set_cfg_metrics and set_c_metrics:
+            flat_beats_mae = set_c_metrics["mae_ms"] < set_cfg_metrics["mae_ms"]
+            flat_beats_rho = set_c_metrics["spearman_rho"] > set_cfg_metrics["spearman_rho"]
+            flatness_summary = {
+                "config_only_best_model": set_cfg_model,
+                "config_only_mae_ms": set_cfg_metrics["mae_ms"],
+                "config_only_spearman_rho": set_cfg_metrics["spearman_rho"],
+                "plus_flatness_best_model": set_c_model,
+                "plus_flatness_mae_ms": set_c_metrics["mae_ms"],
+                "plus_flatness_spearman_rho": set_c_metrics["spearman_rho"],
+                "mae_delta_ms": round(set_c_metrics["mae_ms"] - set_cfg_metrics["mae_ms"], 4),
+                "rho_delta": round(
+                    set_c_metrics["spearman_rho"] - set_cfg_metrics["spearman_rho"], 4
+                ),
+                "beats_config_only_on_mae": bool(flat_beats_mae),
+                "beats_config_only_on_spearman": bool(flat_beats_rho),
+                "verdict": (
+                    "Score flatness alone beats config-only on both MAE and Spearman rho."
+                    if (flat_beats_mae and flat_beats_rho)
+                    else (
+                        "Score flatness alone improves only one metric over config-only (mixed)."
+                        if (flat_beats_mae or flat_beats_rho)
+                        else "Score flatness alone did NOT beat config-only on held-out test."
+                    )
+                ),
+            }
+        else:
+            flatness_summary = {
+                "verdict": "Insufficient results to isolate score flatness vs config-only.",
+            }
 
         if set_b_metrics and set_c_metrics:
             c_beats_b_mae = set_c_metrics["mae_ms"] < set_b_metrics["mae_ms"]
@@ -140,6 +174,7 @@ def compute_honest_findings(
 
         findings[target] = {
             "set_c_vs_set_b": set_c_summary,
+            "flatness_isolated": flatness_summary,
             "gbrt_vs_ridge": gbrt_vs_ridge,
             "lightgbm_vs_xgboost": lgbm_vs_xgb,
             "quantile_coverage_80_pct": coverage_summary,
@@ -199,6 +234,7 @@ def render_ablation_markdown(report: dict[str, Any]) -> str:
             [
                 f"### Honest Findings — `{target}`",
                 f"- **Set C vs. Set B:** {target_finding.get('set_c_vs_set_b', {}).get('verdict', 'N/A')}",
+                f"- **Score flatness isolated (Set C vs. Set B+config):** {target_finding.get('flatness_isolated', {}).get('verdict', 'N/A')}",
                 f"- **GBRT vs. RidgeCV:** {target_finding.get('gbrt_vs_ridge', {}).get('verdict', 'N/A')}",
             ]
         )

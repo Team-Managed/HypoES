@@ -48,10 +48,7 @@ SET_B_FEATURES: tuple[str, ...] = SET_A_FEATURES + (
     "mean_topk_overlap",
 )
 
-SET_C_FEATURES: tuple[str, ...] = SET_B_FEATURES + (
-    "max_score_cv",
-    "top1_top2_ratio",
-    "max_score_range_norm",
+CONFIG_ONLY_FEATURES: tuple[str, ...] = (
     "doc_values_enabled",
     "norms_enabled",
     "index_options_ord",
@@ -60,9 +57,18 @@ SET_C_FEATURES: tuple[str, ...] = SET_B_FEATURES + (
     "log_cardinality",
 )
 
+SET_B_CONFIG_FEATURES: tuple[str, ...] = SET_B_FEATURES + CONFIG_ONLY_FEATURES
+
+SET_C_FEATURES: tuple[str, ...] = SET_B_CONFIG_FEATURES + (
+    "max_score_cv",
+    "top1_top2_ratio",
+    "max_score_range_norm",
+)
+
 FEATURE_SETS: dict[str, tuple[str, ...]] = {
     "df_only": SET_A_FEATURES,
     "tonellotto_2011": SET_B_FEATURES,
+    "tonellotto_plus_config": SET_B_CONFIG_FEATURES,
     "tonellotto_plus_flatness": SET_C_FEATURES,
 }
 
