@@ -42,7 +42,7 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
   - `NFCorpus` (3,633 docs) — out-of-domain sanity check
   - Derived fields: `title_len`, `text_len`, `doc_len_bucket`, `has_numbers`
 - **Benchmarking (isolated Elasticsearch 9.x via Docker/Podman):** Full 12-index Cartesian grid (`doc_values` × `norms` × `index_options`) across `bm25_only`, `bm25_plus_sort`, and `bm25_plus_agg`. Warm latency labels measured with `time.perf_counter_ns()`; `profile: true` runs in a separate pass.
-- **ML evaluation:** Query-disjoint `70/15/15` split; dual primary targets `log1p(p50_ms)` and `log1p(p95_ms)`; feature ablation (`df`-only → [Tonellotto et al. 2011](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) → + score flatness & config flags); Baseline → Ridge → LightGBM vs. XGBoost → Quantile GBRT (`p10`/`p50`/`p90`).
+- **ML evaluation (model bake-off):** Rather than guessing one model upfront, all candidates compete on the exact same query-disjoint `70/15/15` split and dual primary targets (`log1p(p50_ms)` and `log1p(p95_ms)`). Feature ablation progresses from `df`-only → [Tonellotto et al. 2011](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) → + score flatness & config flags across Baseline → Ridge → LightGBM vs. XGBoost → Quantile GBRT (`p10`/`p50`/`p90`), scored on Spearman ρ, MAE/MAPE (ms), R², 80% interval coverage, and inference time (`µs`).
 
 ## Roadmap
 
