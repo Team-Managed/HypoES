@@ -10,7 +10,7 @@ Evaluating mapping changes in Elasticsearch is expensive and risky:
 
 - **No in-place toggles:** Changing `doc_values`, `norms`, or `index_options` requires creating a new index and reindexing the entire corpus.
 - **No production experimentation:** Stability SLAs and data privacy prevent running speculative benchmarks on live clusters.
-- **No optimizer to intercept:** Unlike PostgreSQL (HypoPG) or MySQL ([VIDEX](https://www.vldb.org/pvldb/vol18/p5231-zhang.pdf)), Elasticsearch has no general-purpose cost-based query planner. Execution runs directly against Lucene's physical index structures.
+- **No planner to inject virtual stats into:** Unlike PostgreSQL (HypoPG) or MySQL ([VIDEX](https://www.vldb.org/pvldb/vol18/p5231-zhang.pdf)), Elasticsearch has query rewrites, clause-cost heuristics (`matchCost()`), dynamic pruning (block-max MaxScore), and an optimizer in ES|QL—but for lexical Query DSL/Lucene search, there is no general-purpose cost-based planner to intercept with virtual index statistics.
 
 ## How It Works
 

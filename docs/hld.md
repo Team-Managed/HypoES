@@ -19,7 +19,7 @@
 ### Why This Project Is Needed (Specifically)
 1. **Mapping changes in Elasticsearch are not free toggles — they require full reindexing.** You cannot flip `doc_values`, `norms`, or `index_options` in place on an existing index. Every "what if?" experiment means provisioning a new index, paying double storage during cutover, burning hours of CPU/disk I/O to reindex, and swapping aliases.
 2. **Production clusters block direct experimentation.** Stability SLAs, noisy-neighbor risk, and data privacy prevent teams from spinning up speculative benchmark indexes on live traffic (the exact constraint highlighted by VIDEX).
-3. **Database precedents (`HypoPG`, `VIDEX`) cannot be ported to Elasticsearch.** Both work by feeding virtual index stats into a cost-based query optimizer. Elasticsearch has no general-purpose cost-based planner to intercept—its cost comes directly from Lucene's physical files (`doc_values`, inverted indexes, block-max MaxScore).
+3. **Database precedents (`HypoPG`, `VIDEX`) cannot be ported to Elasticsearch.** Both work by feeding virtual index stats into a cost-based query optimizer. Elasticsearch does have query rewrites, clause-cost heuristics (`matchCost()`), dynamic pruning (block-max MaxScore), and a logical/physical optimizer in ES|QL—**but for lexical Query DSL/Lucene search, it has no general-purpose cost-based planner you can inject virtual index statistics into.**
 4. **LLM agents need a safe, read-only guardrail before touching infra.** As teams adopt agentic workflows around Elasticsearch, giving an agent a read-only MCP what-if estimator—with honest uncertainty bounds and zero write tools—lets it reason about trade-offs (`storage` vs. `sort/agg` vs. `BM25 scoring`) without risking a real cluster.
 
 ---
