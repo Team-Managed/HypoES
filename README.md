@@ -37,9 +37,8 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
 - **Config knobs:** `doc_values` (`true` / `false`) on structured fields; `norms` (`true` / `false`) and `index_options` (`docs` | `freqs` | `positions`) on analyzed `text` fields.
 - **Search type:** Lexical BM25 full-text search (vector/kNN and `index.sort` are deferred).
 - **Datasets (real BEIR + derived metadata only, no synthetic fields):**
-  - `SciFact` (5,183 docs) — smoke test
   - `FiQA` (57,638 docs, pooled `train+dev+test` queries) — primary ML benchmark
-  - `NFCorpus` (3,633 docs) — out-of-domain sanity check
+  - `NFCorpus` (3,633 docs, short medical keyword queries) — fast check & out-of-domain validation
   - Derived fields: `title_len`, `text_len`, `doc_len_bucket`, `has_numbers`
 - **Benchmarking (isolated Elasticsearch 9.x via Docker/Podman):** Full 12-index Cartesian grid (`doc_values` × `norms` × `index_options`) across `bm25_only`, `bm25_plus_sort`, and `bm25_plus_agg`. Warm latency labels measured with `time.perf_counter_ns()`; `profile: true` runs in a separate pass.
 - **ML evaluation (model bake-off):** Rather than guessing one model upfront, all candidates compete on the exact same query-disjoint `70/15/15` split and dual primary targets (`log1p(p50_ms)` and `log1p(p95_ms)`). Feature ablation progresses from `df`-only → [Tonellotto et al. 2011](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) → + score flatness & config flags across Baseline → Ridge → LightGBM vs. XGBoost → Quantile GBRT (`p10`/`p50`/`p90`), scored on Spearman ρ, MAE/MAPE (ms), R², 80% interval coverage, and inference time (`µs`).
@@ -76,7 +75,7 @@ HypoES/
 │   └── cli.py                           # CLI: snapshot, evaluate, serve-mcp
 ├── experiments/                         # Lab benchmarking & ML bake-off
 │   ├── beir_loader/                     # Streaming BEIR loader + 4 derived fields
-│   │   ├── loader.py                    # SciFact, FiQA (pooled), NFCorpus
+│   │   ├── loader.py                    # FiQA (pooled), NFCorpus
 │   │   └── indexer.py                   # Guardrailed bulk indexer (hypoes_lab_*)
 │   ├── benchmark/                       # Isolated ES 9.x runner
 │   │   ├── grid.py                      # 12-index Cartesian config matrix

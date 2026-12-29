@@ -496,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Run isolated HypoES lab benchmark and generate latency labels."
     )
     parser.add_argument("--es", required=True, help="Lab Elasticsearch base URL")
-    parser.add_argument("--dataset", required=True, help="BEIR dataset key (e.g. scifact, fiqa)")
+    parser.add_argument("--dataset", required=True, help="BEIR dataset key (e.g. fiqa, nfcorpus)")
     parser.add_argument("--queries", required=True, help="Path to JSON map {query_id: query_text}")
     parser.add_argument("--out", required=True, help="Output directory for benchmark artifacts")
     parser.add_argument("--warmup", type=int, default=DEFAULT_WARMUP_RUNS)

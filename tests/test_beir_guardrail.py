@@ -28,12 +28,11 @@ from experiments.beir_loader.loader import (
 
 
 def test_supported_datasets_include_required_tiers() -> None:
-    assert "scifact" in SUPPORTED_DATASETS
+    assert "scifact" not in SUPPORTED_DATASETS
     assert "fiqa" in SUPPORTED_DATASETS
     assert "nfcorpus" in SUPPORTED_DATASETS
     assert get_dataset_splits("fiqa") == ("train", "dev", "test")
     assert get_dataset_splits("nfcorpus") == ("train", "dev", "test")
-    assert "test" in get_dataset_splits("scifact")
 
 
 def test_guardrail_refuses_remote_hosts_by_default() -> None:
@@ -43,7 +42,7 @@ def test_guardrail_refuses_remote_hosts_by_default() -> None:
         "http://10.0.1.5:9200",
     ):
         with pytest.raises(PermissionError, match="non-localhost"):
-            validate_es_target(remote_url, f"{INDEX_PREFIX}scifact_dv1_n1_io_positions")
+            validate_es_target(remote_url, f"{INDEX_PREFIX}fiqa_dv1_n1_io_positions")
 
 
 def test_guardrail_allows_remote_host_only_with_explicit_flag() -> None:
@@ -71,9 +70,9 @@ def test_guardrail_refuses_non_lab_index_names() -> None:
 
 def test_guardrail_rejects_invalid_url_scheme_and_missing_host() -> None:
     with pytest.raises(ValueError, match="scheme"):
-        validate_es_target("ftp://localhost:9200", f"{INDEX_PREFIX}scifact")
+        validate_es_target("ftp://localhost:9200", f"{INDEX_PREFIX}fiqa")
     with pytest.raises(ValueError, match="hostname"):
-        validate_es_target("http://:9200", f"{INDEX_PREFIX}scifact")
+        validate_es_target("http://:9200", f"{INDEX_PREFIX}fiqa")
 
 
 def test_bulk_index_documents_checks_guardrails_before_es_import() -> None:
@@ -164,10 +163,10 @@ def test_iter_corpus_streams_and_computes_metadata(tmp_path: Path) -> None:
     assert docs[1]["doc_id"] == "d2"
     assert docs[1]["has_numbers"] is False
 
-    actions_gen = iter_bulk_actions(docs, f"{INDEX_PREFIX}scifact")
+    actions_gen = iter_bulk_actions(docs, f"{INDEX_PREFIX}nfcorpus")
     assert inspect.isgenerator(actions_gen)
     actions = list(actions_gen)
-    assert actions[0]["_index"] == f"{INDEX_PREFIX}scifact"
+    assert actions[0]["_index"] == f"{INDEX_PREFIX}nfcorpus"
     assert actions[0]["_id"] == "d1"
 
 
@@ -201,15 +200,15 @@ def test_iter_queries_pools_unique_splits(tmp_path: Path) -> None:
 def test_write_manifest_documents_four_derived_fields(tmp_path: Path) -> None:
     manifest_path = write_manifest(
         output_path=tmp_path / "manifest.json",
-        dataset="scifact",
-        index_name=f"{INDEX_PREFIX}scifact_dv1_n1_io_positions",
-        doc_count=5183,
+        dataset="nfcorpus",
+        index_name=f"{INDEX_PREFIX}nfcorpus_dv1_n1_io_positions",
+        doc_count=3633,
         es_url="http://127.0.0.1:9200",
         chunk_size=500,
     )
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert data["dataset"] == "scifact"
-    assert data["doc_count"] == 5183
+    assert data["dataset"] == "nfcorpus"
+    assert data["doc_count"] == 3633
     assert data["streaming_bulk"] is True
     assert data["contains_synthetic_fields"] is False
     assert set(data["derived_metadata_fields"].keys()) == {

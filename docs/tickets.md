@@ -4,7 +4,7 @@ Reordered so every step runs against **real BEIR data and a real isolated Elasti
 
 1. **Step 01 — Lab ES 9.x + Real BEIR Ingestion** *(no blockers)*
    - Spec: [05-lab-benchmark-and-label-generator.md](../specs/05-lab-benchmark-and-label-generator.md) *(infra & ingestion slice)*
-   - Delivers: `docker-compose.yml` (ES 9.x) + streaming BEIR loader (`scifact` smoke → `fiqa` primary → `nfcorpus` OOD) with 4 real derived metadata fields (`title_len`, `text_len`, `doc_len_bucket`, `has_numbers`).
+   - Delivers: `docker-compose.yml` (ES 9.x) + streaming BEIR loader (`nfcorpus` fast short-query check → `fiqa` primary) with 4 real derived metadata fields (`title_len`, `text_len`, `doc_len_bucket`, `has_numbers`).
 2. **Step 02 — Real Read-Only ES Snapshot Collector (`GET`-only)** *(blocked by 01)*
    - Spec: [03-readonly-es-snapshot-collector.md](../specs/03-readonly-es-snapshot-collector.md)
    - Ticket: [03-capture-readonly-es-snapshot.md](../.scratch/hypoes-v1/issues/03-capture-readonly-es-snapshot.md)

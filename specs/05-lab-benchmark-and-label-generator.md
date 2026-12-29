@@ -4,9 +4,7 @@
 Stand up a single isolated **Elasticsearch 9.x** lab instance (Docker Compose), ingest tiered BEIR datasets using streaming bulk writes, and generate clean, high-resolution `(query_features, measured_latency_ms)` ground-truth labels and index metrics — because BEIR does not include query execution times.
 
 ## User / Caller Outcomes
-- Smoke-test end-to-end on **BEIR `SciFact`** (5,183 docs) in minutes.
-- Collect primary ML training/evaluation data on **BEIR `FiQA`** (57,638 docs, pooling `train+dev+test` queries since latency labels don't need `qrels`).
-- Collect out-of-domain sanity-check data on **BEIR `NFCorpus`** (3,633 docs), with optional subsampled `MS MARCO` slice if `FiQA` stays too flat in RAM.
+- Collect fast short-query benchmark/OOD data on **BEIR `NFCorpus`** (3,633 docs, short medical keyword queries) and primary ML training/evaluation data on **BEIR `FiQA`** (57,638 docs, pooling `train+dev+test` queries since latency labels don't need `qrels`), with optional subsampled `MS MARCO` slice if needed.
 - Inspect real `doc_values`, `norms`, and `index_options` size, ingest throughput, and Lucene `profile: true` breakdowns.
 
 ## Inputs & Outputs

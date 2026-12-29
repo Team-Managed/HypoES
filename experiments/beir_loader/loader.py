@@ -1,4 +1,4 @@
-"""Streaming BEIR loader supporting SciFact, FiQA, and NFCorpus.
+"""Streaming BEIR loader supporting FiQA and NFCorpus.
 
 Computes 4 derived metadata fields strictly from real BEIR document text:
 - title_len (integer)
@@ -47,11 +47,6 @@ DERIVED_METADATA_FIELDS: dict[str, dict[str, str]] = {
 }
 
 SUPPORTED_DATASETS: dict[str, dict[str, Any]] = {
-    "scifact": {
-        "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
-        "role": "smoke",
-        "splits": ("train", "test"),
-    },
     "fiqa": {
         "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip",
         "role": "primary",

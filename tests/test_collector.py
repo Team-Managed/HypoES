@@ -24,7 +24,7 @@ def test_readonly_http_client_blocks_mutations_before_dispatch(method: str) -> N
     client = httpx.Client(transport=httpx.MockTransport(handler))
     ro = ReadOnlyHTTPClient("http://localhost:9200", client=client)
     with pytest.raises(PermissionError, match=f"blocked {method}"):
-        ro.request(method, "/hypoes_lab_scifact/_doc/1")
+        ro.request(method, "/hypoes_lab_nfcorpus/_doc/1")
     assert called is False
     client.close()
 
@@ -39,11 +39,11 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
         path = request.url.path
         if path == "/":
             return httpx.Response(200, json={"version": {"number": "9.0.1"}})
-        if path == "/hypoes_lab_scifact/_mapping":
+        if path == "/hypoes_lab_nfcorpus/_mapping":
             return httpx.Response(
                 200,
                 json={
-                    "hypoes_lab_scifact": {
+                    "hypoes_lab_nfcorpus": {
                         "mappings": {
                             "properties": {
                                 "title": {"type": "text", "norms": True, "index_options": "positions"},
@@ -54,12 +54,12 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
                     }
                 },
             )
-        if path == "/hypoes_lab_scifact/_stats":
+        if path == "/hypoes_lab_nfcorpus/_stats":
             return httpx.Response(
                 200,
                 json={
                     "indices": {
-                        "hypoes_lab_scifact": {
+                        "hypoes_lab_nfcorpus": {
                             "primaries": {
                                 "docs": {"count": 5183, "deleted": 12},
                                 "store": {"size_in_bytes": 10_485_760},
@@ -69,12 +69,12 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
                     }
                 },
             )
-        if path == "/hypoes_lab_scifact/_segments":
+        if path == "/hypoes_lab_nfcorpus/_segments":
             return httpx.Response(
                 200,
                 json={
                     "indices": {
-                        "hypoes_lab_scifact": {
+                        "hypoes_lab_nfcorpus": {
                             "shards": {
                                 "0": [
                                     {
@@ -91,7 +91,7 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
                     }
                 },
             )
-        if path == "/hypoes_lab_scifact/_field_caps":
+        if path == "/hypoes_lab_nfcorpus/_field_caps":
             return httpx.Response(
                 200,
                 json={
@@ -102,7 +102,7 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
                     }
                 },
             )
-        if path == "/hypoes_lab_scifact/_search":
+        if path == "/hypoes_lab_nfcorpus/_search":
             body = json.loads(request.content.decode("utf-8"))
             assert body["size"] == 0
             aggs_out: dict[str, object] = {}
@@ -121,15 +121,15 @@ def test_collect_snapshot_parses_all_readonly_endpoints(tmp_path: Path) -> None:
     transport = httpx.MockTransport(handler)
     with httpx.Client(transport=transport) as raw_client:
         ro = ReadOnlyHTTPClient("http://localhost:9200", client=raw_client)
-        snap = collect_snapshot("http://localhost:9200", "hypoes_lab_scifact", http_client=ro)
+        snap = collect_snapshot("http://localhost:9200", "hypoes_lab_nfcorpus", http_client=ro)
 
     assert all(m == "GET" for m in seen_methods)
     assert "/" in seen_paths
-    assert "/hypoes_lab_scifact/_mapping" in seen_paths
-    assert "/hypoes_lab_scifact/_stats" in seen_paths
-    assert "/hypoes_lab_scifact/_segments" in seen_paths
-    assert "/hypoes_lab_scifact/_field_caps" in seen_paths
-    assert "/hypoes_lab_scifact/_search" in seen_paths
+    assert "/hypoes_lab_nfcorpus/_mapping" in seen_paths
+    assert "/hypoes_lab_nfcorpus/_stats" in seen_paths
+    assert "/hypoes_lab_nfcorpus/_segments" in seen_paths
+    assert "/hypoes_lab_nfcorpus/_field_caps" in seen_paths
+    assert "/hypoes_lab_nfcorpus/_search" in seen_paths
 
     assert snap.es_version == "9.0.1"
     assert snap.doc_count == 5183

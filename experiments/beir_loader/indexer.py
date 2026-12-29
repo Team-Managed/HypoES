@@ -148,7 +148,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dataset",
         required=True,
-        choices=["scifact", "fiqa", "nfcorpus"],
+        choices=["fiqa", "nfcorpus"],
         help="BEIR dataset key to load and index.",
     )
     parser.add_argument(

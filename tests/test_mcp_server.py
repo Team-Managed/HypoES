@@ -27,7 +27,7 @@ def _build_test_snapshot(tmp_path: Path) -> tuple[Path, Path, Snapshot]:
     snapshots_dir.mkdir()
     snapshot = Snapshot(
         snapshot_id="snap_test_001",
-        index_name="hypoes_lab_scifact",
+        index_name="hypoes_lab_nfcorpus",
         created_at=datetime(2026, 12, 29, 12, 0, 0, tzinfo=timezone.utc),
         es_version="9.0.0",
         doc_count=5183,

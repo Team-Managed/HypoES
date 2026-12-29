@@ -53,7 +53,7 @@ def test_grid_is_complete_12_index_cartesian_product() -> None:
 
 
 def test_mapping_uses_real_fields_and_no_synthetic_year() -> None:
-    grid = generate_grid("scifact")
+    grid = generate_grid("nfcorpus")
     for cfg in grid:
         mapping = build_mapping(cfg)
         props = mapping["mappings"]["properties"]
