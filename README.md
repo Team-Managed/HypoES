@@ -14,7 +14,7 @@ Evaluating mapping changes in Elasticsearch is expensive and risky:
 
 ## How It Works
 
-Instead of intercepting a query optimizer, HypoES separates virtual configuration state from estimation:
+Instead of intercepting a cost-based query planner, HypoES separates virtual configuration state from estimation:
 
 1. **Virtual Index Registry** — stores proposed mapping diffs (`doc_values`, `norms`, `index_options`) without modifying Elasticsearch.
 2. **Read-Only Stats Collector** — enforces `GET`-only requests to produce an immutable `snapshot.json`.
@@ -22,6 +22,14 @@ Instead of intercepting a query optimizer, HypoES separates virtual configuratio
 4. **Read-Only MCP Server (`stdio`)** — exposes 4 read-only tools via `FastMCP` so LLM agents can run what-if checks with zero cluster write access.
 
 See the editable diagrams in [docs/hypoes-architecture.excalidraw](docs/hypoes-architecture.excalidraw) and [docs/hypoes-ml-pipeline.excalidraw](docs/hypoes-ml-pipeline.excalidraw).
+
+## Costs Measured
+
+Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and benchmarks **concrete physical costs**:
+
+- **Storage cost (bytes):** disk space added or removed by `doc_values`, `norms`, and `index_options`.
+- **Indexing cost (`docs/sec`):** write overhead and ingest throughput impact of building extra index structures.
+- **Search latency cost (`p50` / `p95` / `p99` ms):** real wall-clock execution time across `bm25_only`, `bm25_plus_sort`, and `bm25_plus_agg` queries.
 
 ## v1 Design Summary
 
