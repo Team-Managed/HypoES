@@ -240,6 +240,12 @@ def run_bakeoff(
         target_results: dict[str, dict[str, dict[str, Any]]] = {}
 
         for feature_set_name, feature_cols in FEATURE_SETS.items():
+            print(
+                f"[qep] Training target={target} | feature_set={feature_set_name} "
+                f"({len(feature_cols)} features, train={len(train_rows)}, "
+                f"val={len(val_rows)}, test={len(test_rows)})",
+                flush=True,
+            )
             x_train = _matrix(train_rows, feature_cols)
             x_val = _matrix(val_rows, feature_cols)
             x_test = _matrix(test_rows, feature_cols)
@@ -376,6 +382,14 @@ def run_bakeoff(
                 "median_predict_us": _measure_predict_us(q_models["p50"].predict, x_test),
                 "coverage_80_pct": round(coverage_80, 2),
             }
+            print(
+                f"[qep] Done target={target} | {feature_set_name} | "
+                f"ridge_mae={set_results['ridge']['mae_ms']:.3f}ms "
+                f"lgbm_mae={set_results['lightgbm']['mae_ms']:.3f}ms "
+                f"xgb_mae={set_results['xgboost']['mae_ms']:.3f}ms "
+                f"cov80={coverage_80:.1f}%",
+                flush=True,
+            )
             joblib.dump(
                 q_models,
                 models_dir / f"{target}_{feature_set_name}_quantile_gbrt.joblib",
