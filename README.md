@@ -2,7 +2,7 @@
 
 **Hypothetical indexes for Elasticsearch** — estimate the storage, indexing, and latency impact of mapping changes before paying the cost of rebuilding an index.
 
-> **Status:** Design complete (HLD, LLD, feature specs, and tickets finalized). Implementation has not started yet.
+> **Status:** v1 Core implemented (45/45 unit tests passing) with verified Elasticsearch 9.0.0 `NFCorpus` results below. `FiQA` full run, Phase 2 (v2 Inference Engine), and Phase 3 (Frontend UI) are pending.
 
 ## Problem
 
@@ -49,6 +49,38 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
 2. **Phase 2 — v2 Inference Engine:** Dedicated FastAPI serving runtime (OOD gating, LRU cache, batch prediction, atomic swap/rollback).
 3. **Phase 3 — Frontend / Demo UI:** Thin read-only visualization layer (last phase).
 
+## Preliminary Results (`NFCorpus`, Elasticsearch 9.0.0)
+
+Captured on a single-node isolated ES 9.0.0 container (3,633 docs, real 2-word median medical keyword queries, `26,022` measured rows, strict query-disjoint `70/15/15` split).
+
+### Storage Estimation (`base = 5.68 MiB`, `9 / 11` within `[low, high]` band)
+
+| Change vs. Baseline | Actual Δ | % of Index | Predicted `[Low, High]` | In Band? | Capability Trade-Off |
+| :--- | ---: | ---: | :---: | :---: | :--- |
+| `doc_values: true → false` | `-7.0 KiB` | `-0.1%` | `[-9.7, -5.2] KiB` | **YES** | breaks sort/agg |
+| `norms: true → false` | `-11.7 KiB` | `-0.2%` | `[-8.3, -6.0] KiB` | NO | disables BM25 length norm |
+| `index_options: positions → freqs` | `-1,014.0 KiB` | `-17.4%` | `[-2.80 MiB, -832.5 KiB]` | **YES** | breaks phrase queries |
+| `index_options: positions → docs` | `-1.18 MiB` | `-20.7%` | `[-3.79 MiB, -1.08 MiB]` | **YES** | disables TF & phrase scoring |
+| Combined `io_docs` / `io_freqs` (6 configs) | `-1.01` to `-1.23 MiB` | `-17.6%` to `-21.6%` | within bounds | **6 / 6 YES** | per flags above |
+
+### Predicted vs. Actual Latency (`test` = 3,901 rows / 485 unseen queries, `LightGBM`)
+
+| Index | Mode | n | Actual `p50` | Pred `p50` | Δ | Actual `p95` | Pred `p95` | Δ |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dv1_n1_io_docs` | `bm25_only` | 485 | 7.44 ms | 7.77 ms | +0.34 ms | 9.11 ms | 9.46 ms | +0.35 ms |
+| `dv1_n1_io_docs` | `bm25_plus_agg` | 485 | 4.57 ms | 5.02 ms | +0.45 ms | 5.17 ms | 6.03 ms | +0.86 ms |
+| `dv1_n1_io_docs` | `bm25_plus_sort` | 485 | 7.40 ms | 8.06 ms | +0.66 ms | 8.84 ms | 9.87 ms | +1.02 ms |
+| `dv1_n1_io_freqs` | `bm25_only` | 485 | 5.39 ms | 5.50 ms | +0.11 ms | 6.47 ms | 6.85 ms | +0.38 ms |
+| `dv1_n1_io_freqs` | `bm25_plus_agg` | 485 | 13.58 ms | 13.77 ms | +0.20 ms | 15.95 ms | 16.86 ms | +0.91 ms |
+| `dv1_n1_io_freqs` | `bm25_plus_sort` | 485 | 8.95 ms | 9.64 ms | +0.69 ms | 10.81 ms | 11.36 ms | +0.54 ms |
+| `dv1_n1_io_positions` | `bm25_only` | 485 | 9.48 ms | 9.71 ms | +0.23 ms | 11.16 ms | 11.40 ms | +0.24 ms |
+| `dv1_n1_io_positions` | `bm25_plus_agg` | 21 | 18.63 ms | 19.17 ms | +0.54 ms | 21.50 ms | 23.75 ms | +2.25 ms |
+| `dv1_n1_io_positions` | `bm25_plus_sort` | 485 | 9.16 ms | 9.38 ms | +0.22 ms | 10.73 ms | 10.82 ms | +0.09 ms |
+
+- **Overall held-out test metrics (`tonellotto_plus_config` / `flatness`):** `p50` Spearman **`0.7447`**, `R² = 0.4739`, MAE `2.31 ms`, 80% coverage **`78.70%`**; `p95` Spearman **`0.7014`**, `R² = 0.1776`, MAE `3.60 ms`, 80% coverage **`79.08%`**.
+- **Inference speedup:** `1.38–2.67 µs` per query vs. `8,066 µs` median real query (**~3,000×–5,800× faster**).
+- **Honest finding:** Workload + index-config flags (`requires_sort`, `requires_agg`, `doc_values`, `norms`, `index_options`) drove the **`0.34 → 0.745` ρ** jump; **score flatness isolated** did not improve `p50` (`2.319` vs `2.309 ms`) and gave only `+0.0006` ρ on `p95` at 3.6k docs.
+
 ## Repository Structure (After v1 Implementation)
 
 ```text
@@ -59,6 +91,7 @@ HypoES/
 ├── docs/
 │   ├── hld.md                           # High-Level Design
 │   ├── lld.md                           # Low-Level Design
+│   ├── feature-engineering.md           # Offline BM25 feature formulas & edge cases
 │   ├── tickets.md                       # Real-data-first build order & ticket index
 │   ├── hypoes-architecture.excalidraw   # System architecture diagram
 │   └── hypoes-ml-pipeline.excalidraw    # ML pipeline diagram
@@ -103,6 +136,7 @@ HypoES/
 | :--- | :--- |
 | [docs/hld.md](docs/hld.md) | High-Level Design and architectural positioning |
 | [docs/lld.md](docs/lld.md) | Module contracts, schemas, formulas, and safety guards |
+| [docs/feature-engineering.md](docs/feature-engineering.md) | Offline BM25 feature formulas, Sets A/B/C, and edge cases |
 | [docs/tickets.md](docs/tickets.md) | Ordered build plan (real-data-first, zero fixtures) |
 | [specs/](specs/) | Focused specs for each v1 feature |
 | [.scratch/hypoes-v1/issues/](.scratch/hypoes-v1/issues/) | Actionable tickets with acceptance criteria and dependencies |
