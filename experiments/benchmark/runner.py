@@ -326,8 +326,16 @@ def run_benchmark(
         all_index_metrics: dict[str, dict[str, Any]] = {}
 
         # Pass 1: Collect index metrics + warm latency labels (NO profile: true).
+        total_configs = len(target_configs)
+        total_queries = len(queries)
+        pass1_start = time.perf_counter()
+        print(
+            f"[bench] Pass 1 (labels): {total_configs} configs x {total_queries} queries "
+            f"(warmup={n_warmup}, runs={n_runs})",
+            flush=True,
+        )
         with labels_path.open("w", encoding="utf-8") as labels_fp:
-            for config in target_configs:
+            for cfg_idx, config in enumerate(target_configs, start=1):
                 ingest_stats = (
                     ingest_stats_by_index.get(config.index_name)
                     if ingest_stats_by_index
@@ -341,9 +349,15 @@ def run_benchmark(
                 for mode in QUERY_MODES:
                     cap = mode_capability_status(config, mode)
                     if not cap["supported"]:
+                        print(
+                            f"[bench] [{cfg_idx}/{total_configs}] {config.index_name} | "
+                            f"{mode} | skipped ({cap['reason']})",
+                            flush=True,
+                        )
                         continue
 
-                    for query_id, query_text in queries.items():
+                    mode_start = time.perf_counter()
+                    for q_idx, (query_id, query_text) in enumerate(queries.items(), start=1):
                         body = build_query_body(
                             query_text, mode=mode, top_k=top_k, profile=False
                         )
@@ -390,6 +404,18 @@ def run_benchmark(
                             "es_took_list_ms": es_took_list_ms,
                         }
                         labels_fp.write(json.dumps(record) + "\n")
+                        if q_idx % 100 == 0 or q_idx == total_queries:
+                            elapsed = time.perf_counter() - mode_start
+                            print(
+                                f"[bench] [{cfg_idx}/{total_configs}] {config.index_name} | "
+                                f"{mode} | {q_idx}/{total_queries} queries ({elapsed:.1f}s)",
+                                flush=True,
+                            )
+
+        print(
+            f"[bench] Pass 1 complete in {time.perf_counter() - pass1_start:.1f}s",
+            flush=True,
+        )
 
         index_metrics_path.write_text(
             json.dumps(
@@ -405,14 +431,20 @@ def run_benchmark(
 
         # Pass 2: Completely separate profile=true pass (ONLY writes profiles.jsonl).
         if run_profile_pass:
+            pass2_start = time.perf_counter()
+            print(
+                f"[bench] Pass 2 (profile=true): {total_configs} configs x {total_queries} queries",
+                flush=True,
+            )
             with profiles_path.open("w", encoding="utf-8") as profiles_fp:
-                for config in target_configs:
+                for cfg_idx, config in enumerate(target_configs, start=1):
                     for mode in QUERY_MODES:
                         cap = mode_capability_status(config, mode)
                         if not cap["supported"]:
                             continue
 
-                        for query_id, query_text in queries.items():
+                        mode_start = time.perf_counter()
+                        for q_idx, (query_id, query_text) in enumerate(queries.items(), start=1):
                             profile_body = build_query_body(
                                 query_text, mode=mode, top_k=top_k, profile=True
                             )
@@ -429,6 +461,17 @@ def run_benchmark(
                                 "profile": resp_json.get("profile", {}),
                             }
                             profiles_fp.write(json.dumps(profile_record) + "\n")
+                            if q_idx % 100 == 0 or q_idx == total_queries:
+                                elapsed = time.perf_counter() - mode_start
+                                print(
+                                    f"[profile] [{cfg_idx}/{total_configs}] {config.index_name} | "
+                                    f"{mode} | {q_idx}/{total_queries} queries ({elapsed:.1f}s)",
+                                    flush=True,
+                                )
+            print(
+                f"[bench] Pass 2 complete in {time.perf_counter() - pass2_start:.1f}s",
+                flush=True,
+            )
 
         return {
             "labels": labels_path,
