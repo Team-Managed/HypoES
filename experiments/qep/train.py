@@ -122,6 +122,7 @@ def _build_feature_rows(
         cardinality = int(idx_meta.get("doc_count", corpus_stats.doc_count))
         num_segments = int(rec.get("num_segments", idx_meta.get("segment_count", 1)))
 
+        mode_str = str(rec.get("mode", "bm25_only"))
         feats = extract_features(
             query_text=str(rec.get("query_text", "")),
             corpus_stats=corpus_stats,
@@ -131,6 +132,8 @@ def _build_feature_rows(
             num_segments=num_segments,
             top_k=int(rec.get("top_k", 10)),
             cardinality=cardinality,
+            requires_sort=(mode_str == "bm25_plus_sort"),
+            requires_agg=(mode_str == "bm25_plus_agg"),
             feature_set="tonellotto_plus_flatness",
         )
         row: dict[str, Any] = {

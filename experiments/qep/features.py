@@ -55,6 +55,8 @@ CONFIG_ONLY_FEATURES: tuple[str, ...] = (
     "num_segments",
     "top_k",
     "log_cardinality",
+    "requires_sort",
+    "requires_agg",
 )
 
 SET_B_CONFIG_FEATURES: tuple[str, ...] = SET_B_FEATURES + CONFIG_ONLY_FEATURES
@@ -294,6 +296,8 @@ def extract_features(
     num_segments: int = 1,
     top_k: int = 10,
     cardinality: int = 0,
+    requires_sort: bool = False,
+    requires_agg: bool = False,
     feature_set: str = "tonellotto_plus_flatness",
 ) -> dict[str, float]:
     """Extract offline QEP features for a (query, index_config) pair."""
@@ -373,6 +377,8 @@ def extract_features(
             "num_segments": float(max(num_segments, 0)),
             "top_k": float(max(top_k, 0)),
             "log_cardinality": math.log1p(max(int(cardinality), 0)),
+            "requires_sort": 1.0 if requires_sort else 0.0,
+            "requires_agg": 1.0 if requires_agg else 0.0,
         }
     )
 
