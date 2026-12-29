@@ -19,7 +19,7 @@ Instead of intercepting a cost-based query planner, HypoES separates virtual con
 1. **Virtual Index Registry** — stores proposed mapping diffs (`doc_values`, `norms`, `index_options`) without modifying Elasticsearch.
 2. **Read-Only Stats Collector** — enforces `GET`-only requests to produce an immutable `snapshot.json`.
 3. **Hybrid Estimator** — combines analytical Lucene bounds, lab sampling, and ML query-efficiency prediction with explicit uncertainty ranges.
-4. **Read-Only MCP Server (`stdio`)** — exposes 4 read-only tools via `FastMCP` so LLM agents can run what-if checks with zero cluster write access.
+4. **Read-Only MCP Server (`stdio`)** — exposes 4 read-only tools via `mcp 2.x` `MCPServer` so LLM agents can run what-if checks with zero cluster write access.
 
 See the editable diagrams in [docs/hypoes-architecture.excalidraw](docs/hypoes-architecture.excalidraw) and [docs/hypoes-ml-pipeline.excalidraw](docs/hypoes-ml-pipeline.excalidraw).
 
@@ -33,7 +33,7 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
 
 ## v1 Design Summary
 
-- **Stack:** Python 3.11 (CLI + `FastMCP` `stdio` server + inline `joblib` models; no separate FastAPI server in v1).
+- **Stack:** Python 3.11 (CLI + `mcp 2.x` `MCPServer` `stdio` server + inline `joblib` models; no separate FastAPI server in v1).
 - **Config knobs:** `doc_values` (`true` / `false`) on structured fields; `norms` (`true` / `false`) and `index_options` (`docs` | `freqs` | `positions`) on analyzed `text` fields.
 - **Search type:** Lexical BM25 full-text search (vector/kNN and `index.sort` are deferred).
 - **Datasets (real BEIR + derived metadata only, no synthetic fields):**
@@ -46,7 +46,7 @@ Unlike PostgreSQL/MySQL's abstract unitless planner score, HypoES estimates and 
 
 ## Roadmap
 
-1. **Phase 1 — v1 Core:** Lab ES 9.x + BEIR loader → `GET`-only snapshot collector → Registry, Estimator & Rules → `FastMCP` server → 12-index benchmark → ML bake-off.
+1. **Phase 1 — v1 Core:** Lab ES 9.x + BEIR loader → `GET`-only snapshot collector → Registry, Estimator & Rules → `MCPServer` (`stdio`) → 12-index benchmark → ML bake-off.
 2. **Phase 2 — v2 Inference Engine:** Dedicated FastAPI serving runtime (OOD gating, LRU cache, batch prediction, atomic swap/rollback).
 3. **Phase 3 — Frontend / Demo UI:** Thin read-only visualization layer (last phase).
 
@@ -72,7 +72,7 @@ HypoES/
 │   ├── collector.py                     # Strict GET-only ES metadata & stats collector
 │   ├── estimator.py                     # Analytical doc_values/norms/index_options bounds
 │   ├── rules.py                         # Deterministic rule_based_v1 recommendation layer
-│   ├── mcp_server.py                    # 4-tool read-only FastMCP server (stdio)
+│   ├── mcp_server.py                    # 4-tool read-only MCPServer (stdio)
 │   └── cli.py                           # CLI: snapshot, evaluate, serve-mcp
 ├── experiments/                         # Lab benchmarking & ML bake-off
 │   ├── beir_loader/                     # Streaming BEIR loader + 4 derived fields
