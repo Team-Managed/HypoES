@@ -2,7 +2,7 @@
 
 **Hypothetical indexes for Elasticsearch** — estimate the storage, indexing, and latency impact of mapping changes before paying the cost of rebuilding an index.
 
-> **Status:** v1 Core implemented (45/45 unit tests passing) with verified Elasticsearch 9.0.0 `NFCorpus` results below. `FiQA` full run, Phase 2 (v2 Inference Engine), and Phase 3 (Frontend UI) are pending.
+> **Status:** v1 Core implemented with verified Elasticsearch 9.0.0 benchmarks on both `NFCorpus` and `FiQA`, plus blind cross-database `ResMLP` vs. `FT-Transformer` evaluation. Next phases: HNSW support, multi-dataset training, Phase 2 (v2 Inference Engine), and Phase 3 (Frontend UI).
 
 ## Problem
 
@@ -81,6 +81,44 @@ Captured on a single-node isolated ES 9.0.0 container (3,633 docs, real 2-word m
 - **Inference speedup:** `1.38–2.67 µs` per query vs. `8,066 µs` median real query (**~3,000×–5,800× faster**).
 - **Honest finding:** Workload + index-config flags (`requires_sort`, `requires_agg`, `doc_values`, `norms`, `index_options`) drove the **`0.34 → 0.745` ρ** jump; **score flatness isolated** did not improve `p50` (`2.319` vs `2.309 ms`) and gave only `+0.0006` ρ on `p95` at 3.6k docs.
 
+### Offline Block-Max MaxScore Simulation (`block_size=128`, `top_k=10`, zero ES required)
+
+| Config | Queries | Blocks Skipped | Block Skip % | Docs Scored / Total | Doc Prune % |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `baseline (norms=True, positions)` | 3,237 | `606 / 55,677` | `1.1%` | `6,203,309 / 6,306,107` | `1.6%` |
+| `norms_off (norms=False, positions)` | 3,237 | `586 / 55,677` | `1.1%` | `6,207,915 / 6,306,107` | `1.6%` |
+| `io_docs (norms=True, docs)` | 3,237 | `636 / 55,677` | `1.1%` | `6,198,218 / 6,306,107` | `1.7%` |
+| `norms_off+io_docs` | 3,237 | `1,184 / 55,677` | `2.1%` | `5,949,488 / 6,306,107` | `5.7%` |
+
+- **Why this explains the ML ablation:** At `3,633` docs with Lucene's 128-doc block size, dynamic pruning only skips `~1.1%` of blocks — explaining why `score flatness` barely moved latency on `NFCorpus`.
+
+## `FiQA` Replication & Cross-Database Results (Elasticsearch 9.0.0)
+
+Captured on the same ES 9.0.0 container (`57,638` docs, 12-index grid, `9,600` measured rows across 400 queries, query-disjoint split: train=`6,720`, val=`1,440`, test=`1,440`, median `p50` = `12.50 ms`).
+
+- **Storage estimation (zero-shot, no ML training):** **`9 / 11` within `[low, high]` band** (`base = 49.38 MiB`). All 8 `io_docs` / `io_freqs` configs were in band (`-8.46` to `-11.21 MiB`), plus `dv0_n0_io_positions` (`-242.9 KiB` actual vs `-211.1 KiB` mid). The 2 misses (`dv0_n1_io_positions`, `dv1_n0_io_positions`) had different segment merge counts than the baseline.
+- **In-domain latency (`LightGBM`, unseen queries):**
+  - `p50` (`tonellotto_plus_config`): `MAE = 3.72 ms`, **`ρ = 0.7215`**, **`R² = 0.4606`**, `cov80 = 75.21%` (`12.4–22.5 µs/query`).
+  - `p95` (`tonellotto_plus_flatness`): `MAE = 4.69 ms`, **`ρ = 0.6953`**, **`R² = 0.4041`**, `cov80 = 75.28%`.
+  - Score flatness isolated remained null on `p50` and added only `+0.0004` ρ on `p95`.
+
+### Blind Cross-Database Test (`ResMLP` vs. `FT-Transformer`, scale-invariant ratios)
+
+Trained on **1 database only**, tested blind on the **other database** (pure NumPy implementations verified by finite-difference gradient checks: `ResMLP max_err = 5.19e-11`, `FT-Transformer max_err = 7.76e-09`).
+
+| Direction | Target / Mode | `ResMLP` MAE | `FT-T` MAE | `ResMLP` ρ | `FT-T` ρ | `ResMLP` cov80 | `FT-T` cov80 | `ResMLP` µs/q | `FT-T` µs/q |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `FiQA → NFCorpus` | `p50` zero-shot | **4.69 ms** | 8.16 ms | **0.187** | 0.092 | **52.0%** | 31.5% | **12.2** | 98.1 |
+| `FiQA → NFCorpus` | `p50` few-shot (30q) | **3.57 ms** | 4.04 ms | **0.187** | 0.092 | **66.7%** | 59.3% | **12.2** | 98.1 |
+| `FiQA → NFCorpus` | `p95` zero-shot | **6.11 ms** | 10.28 ms | **0.174** | 0.040 | **57.1%** | 41.0% | **10.2** | 74.8 |
+| `FiQA → NFCorpus` | `p95` few-shot (30q) | **5.07 ms** | 5.94 ms | **0.174** | 0.040 | **69.0%** | 58.1% | **10.2** | 74.8 |
+| `NFCorpus → FiQA` | `p50` zero-shot | **5.45 ms** | 5.76 ms | 0.179 | **0.182** | **76.7%** | 56.3% | **7.1** | 67.9 |
+| `NFCorpus → FiQA` | `p95` zero-shot | **6.67 ms** | 7.32 ms | **0.176** | 0.119 | **79.8%** | 55.7% | **9.1** | 91.2 |
+
+- **`ResMLP` (`p10/p50/p90` pinball loss) won** across accuracy, coverage, and speed (`6–10×` faster than `FT-Transformer`), and also beat `Ridge`, `LightGBM`, `XGBoost`, and `MLPRegressor` on `FiQA → NFCorpus` few-shot.
+- **`FT-Transformer` `[CLS]` attention** independently highlighted the same dominant features (`index_options`, `requires_agg`, `requires_sort`, `query_len`).
+- **Ratio calibration (`actual / predicted` on 30 probe queries)** cut `FiQA → NFCorpus` `FT-T` `p50` MAE from `8.16 → 4.04 ms` without overshoot on `NFCorpus → FiQA` (`ratio = 1.03`).
+
 ## Repository Structure (After v1 Implementation)
 
 ```text
@@ -113,10 +151,12 @@ HypoES/
 │   ├── benchmark/                       # Isolated ES 9.x runner
 │   │   ├── grid.py                      # 12-index Cartesian config matrix
 │   │   └── runner.py                    # Warm ns timing labels + separate profile pass
-│   └── qep/                             # Query efficiency prediction (BM25 / MaxScore)
-│       ├── features.py                  # Sets A (df), B (Tonellotto), C (+ flatness)
-│       ├── train.py                     # Query-disjoint split + Ridge/LGBM/XGB/Quantile
-│       └── report.py                    # model_report.json & ablation_table.md
+│   ├── qep/                             # Query efficiency prediction (BM25 / MaxScore)
+│   │   ├── features.py                  # Sets A (df), B (Tonellotto), C (+ flatness)
+│   │   ├── train.py                     # Query-disjoint split + Ridge/LGBM/XGB/Quantile
+│   │   └── report.py                    # model_report.json & ablation_table.md
+│   └── simulator/                       # Offline Lucene-style Block-Max MaxScore sim
+│       └── block_max.py                 # blocks_skipped & docs_scored across configs
 ├── snapshots/                           # Captured immutable ES snapshots (gitignored)
 ├── artifacts/                           # Labels, profiles, metrics, joblib models (gitignored)
 ├── tests/                               # Unit tests for core & ML invariants
@@ -146,9 +186,11 @@ HypoES/
 - **WAND vs. Block-Max MaxScore:** Predictor correlations in [Tonellotto, Macdonald & Ounis (2011)](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf) were validated on WAND dynamic pruning. Modern Elasticsearch/Lucene uses block-max MaxScore, so feature strength is empirically re-validated rather than assumed to transfer.
 - **Uncertainty:** Estimates return ranges/intervals alongside explicit limitations. Segment merge amplification, GC cliffs, and cold OS page-cache effects may require a physical build to measure reliably.
 - **Decision layer:** v1 uses deterministic rules (`rule_based_v1`), not reinforcement learning.
-- **Unseen index configs not yet tested:** The `NFCorpus` split is strictly query-disjoint (zero `query_id` leakage), but the same `(config, mode)` pairs appear in both train and test for different queries. Leave-one-index-out evaluation (predicting a completely unseen index configuration) is planned alongside the `FiQA` run.
+- **Single-corpus cross-DB transfer:** Even the best model (`ResMLP`) achieved negative `R²` (`-0.04` to `-0.12`) and weak ranking (`ρ ≈ 0.18`) when trained on only 1 database and evaluated blind on another. Generalizing across unfamiliar databases/engines requires pooling multiple diverse corpora and workloads (plus conformal calibration).
 
 ## References
 
 - Zhang et al., *VIDEX: Disaggregated Virtual Index Execution for Cloud-Native Databases*, PVLDB Vol. 18 — [PDF](https://www.vldb.org/pvldb/vol18/p5231-zhang.pdf)
 - Tonellotto, Macdonald & Ounis (2011), *Query Efficiency Prediction for Dynamic Pruning* — [PDF](https://www.dcs.gla.ac.uk/~craigm/publications/tonellotto2011predictors.pdf)
+- Gorishniy et al. (NeurIPS 2021), *Revisiting Deep Learning Models for Tabular Data* — [arXiv:2106.11959](https://arxiv.org/abs/2106.11959)
+- Hilprecht & Binnig (PVLDB 2022), *Zero-Shot Cost Models for Out-of-the-box Learned Cost Prediction* — [PDF](https://www.vldb.org/pvldb/vol15/p2361-hilprecht.pdf)
